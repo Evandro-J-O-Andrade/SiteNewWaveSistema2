@@ -1,0 +1,22 @@
+# Environment files can contain credentials; keep all variants local.
+.env*
+**/.env*
+env
+**/env
+env.download
+**/env.download
+env.example
+**/env.example
+
+# Local Supabase config may contain credentials or environment-specific values.
+/supabase/config.jsonc
+
+# Next.js and local tooling output.
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+node_modules/
+*.tsbuildinfo
