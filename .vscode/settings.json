@@ -1,4 +1,31 @@
 {
-    "liveServer.settings.port": 5501,
-    "editor.formatOnPaste": false
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit",
+    "source.organizeImports": "explicit"
+  },
+  "eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
+  "eslint.options": {
+    "configFile": "eslint.config.mjs"
+  },
+  "prettier.configPath": "prettier.config.mjs",
+  "prettier.prettierPath": "node_modules/.bin/prettier",
+  "tailwindCSS.experimental.classRegex": [
+    "tw\\`([^`]*)\\`",
+    "tw\\\"([^\\\"]*)\\\"",
+    "tw\\'([^\\']*)\\'",
+    "tw\\(\\{([^}]*)\\}\\)",
+    "cva\\(\\{([^}]*)\\}\\)",
+    "cn\\(([^)]*)\\)"
+  ],
+  "files.associations": {
+    "*.mjs": "javascript"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  }
 }
