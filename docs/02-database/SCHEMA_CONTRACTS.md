@@ -125,7 +125,7 @@ Unique: `(person_id, type, value)`. Partial unique: um primary por `(person_id, 
 | Coluna | Tipo | Restrições | Observação |
 | --- | --- | --- | --- |
 | id | uuid | PK | — |
-| auth_user_id | uuid | not null, unique, FK auth.users, cascade | Credencial fica no Auth |
+| auth_user_id | uuid | not null, unique, FK auth.users, restrict/review | Credencial fica no Auth; sem cascade destrutiva até decisão de lifecycle |
 | person_id | uuid | not null, FK people, restrict | Identidade pessoal |
 | status | text | not null, check active/inactive/suspended | — |
 | created_at / updated_at | timestamptz | not null | — |
@@ -159,6 +159,8 @@ Observação: FK para `auth.users` depende de permissão/search_path; documentar
 | permission_id | uuid | FK permissions, cascade |
 | — | — | PK (role_id, permission_id) |
 
+> Fora da v1, até decisão explícita: `iam.rules`, `iam.role_rules` e `iam.user_permission_overrides`. Se mantidos, definir precedência allow/deny, validade, delegação, auditoria e testes. Não criar estruturas no schema como se a semântica estivesse aprovada.
+
 ### iam.rules
 | Coluna | Tipo | Restrições | Observação |
 | --- | --- | --- | --- |
@@ -184,17 +186,17 @@ Observação: FK para `auth.users` depende de permissão/search_path; documentar
 | id | uuid | PK | — |
 | app_user_id | uuid | not null, FK app_users, cascade | — |
 | role_id | uuid | not null, FK roles, cascade | — |
-| scope_type | text | not null, check global/tenant/organization/unit | Escopo |
-| tenant_id | uuid | not null, FK tenants, cascade | — |
-| organization_id | uuid | null, FK organizations, cascade | Obrigatório fora de global |
-| unit_id | uuid | null, FK units, cascade | Obrigatório para unit |
+| scope_type | text | not null, check platform/tenant/organization/unit | Escopo |
+| tenant_id | uuid | null, FK tenants, restrict/review | Obrigatório fora de platform |
+| organization_id | uuid | null, FK organizations, restrict/review | Obrigatório para organization/unit |
+| unit_id | uuid | null, FK units, restrict/review | Obrigatório para unit |
 | valid_from | timestamptz | not null default now() | — |
 | valid_to | timestamptz | null, check valid_to > valid_from | — |
 | status | text | not null, check active/revoked | — |
-| assigned_by | uuid | null, FK app_users, set null | Auditoria |
+| assigned_by | uuid | null, FK app_users, set null/review | Auditoria; sem cascade destrutiva |
 | created_at / updated_at | timestamptz | not null | — |
 
-Checks: `scope_type='global'` ⇒ organization/unit null; `scope_type<>'global'` ⇒ organization not null; `scope_type='unit'` ⇒ unit not null.
+Checks: `scope_type='platform'` ⇒ tenant/organization/unit null; `scope_type='tenant'` ⇒ tenant not null e organization/unit null; `scope_type='organization'` ⇒ tenant e organization not null e unit null; `scope_type='unit'` ⇒ tenant, organization e unit not null. Definir sobreposição/revogação em testes.
 
 ### iam.user_permission_overrides
 | Coluna | Tipo | Restrições | Observação |
@@ -207,6 +209,8 @@ Checks: `scope_type='global'` ⇒ organization/unit null; `scope_type<>'global'`
 | valid_from / valid_to | timestamptz | null/valid_to > valid_from | — |
 | status | text | not null | — |
 | created_at / updated_at | timestamptz | not null | — |
+
+> Observação: `iam.user_permission_overrides` segue fora da v1 até decisão explícita. Se mantido, definir precedência allow/deny, validade, delegação, auditoria e testes.
 
 ## 5. dispatcher
 
@@ -223,6 +227,8 @@ Checks: `scope_type='global'` ⇒ organization/unit null; `scope_type<>'global'`
 
 Unique: `(tenant_id, organization_id, unit_id)` com tratamento de NULLs conforme versão do Postgres.
 
+> Observação: a proposta atual exige organization_id. Contextos tenant-wide sem organization dependem da decisão R06 e não devem ser admitidos implicitamente.
+
 ### dispatcher.user_contexts
 | Coluna | Tipo | Restrições | Observação |
 | --- | --- | --- | --- |
@@ -235,6 +241,8 @@ Unique: `(tenant_id, organization_id, unit_id)` com tratamento de NULLs conforme
 | created_at / updated_at | timestamptz | not null | — |
 
 Unique: `(app_user_id, context_id)`. Índices em `(context_id, is_active)`.
+
+> Observação: `user_contexts` representa seleção/elegibilidade, não permission. A fonte autoritativa da lista e a necessidade de membership materializado estão pendentes em R06.
 
 ## 6. audit
 
@@ -250,13 +258,16 @@ Unique: `(app_user_id, context_id)`. Índices em `(context_id, is_active)`.
 | resource_id | uuid | null | — |
 | tenant_id / organization_id / unit_id | uuid | null, FKs, set null | Contexto |
 | context_id | uuid | null, FK dispatcher.contexts, set null | Contexto |
-| outcome | text | not null, check success/failure | Resultado |
-| origin | text | not null, check server/client/system/integration | Origem |
+| authorization_decision | text | not null, check allowed/denied | Decisão de autorização |
+| operation_outcome | text | not null, check not_executed/success/failure | Resultado técnico da operação |
+| reason | text | null | Motivo categorizado e estável |
+| origin | text | not null, check server/system/integration | Origem atribuída por fonte confiável; cliente não declara |
 | metadata | jsonb | not null default '{}' | Sanitizado |
 | request_id | text | null | Rastreio |
+| correlation_id | text | null | Correlação de operações/eventos |
 | created_at | timestamptz | not null default now() | — |
 
-Append-only: sem update/delete para papéis de aplicação; índices em `(occurred_at)`, `(actor_app_user_id)`, `(tenant_id, occurred_at)`, `(resource_type, resource_id)`.
+Append-only: sem update/delete para papéis de aplicação; separar decisão de autorização de resultado técnico e exigir origem atribuída por fonte confiável. Índices em `(occurred_at)`, `(actor_app_user_id)`, `(tenant_id, occurred_at)`, `(authorization_decision, occurred_at)` e `(resource_type, resource_id)`.
 
 ## 7. Índices e observações
 
@@ -266,3 +277,13 @@ Append-only: sem update/delete para papéis de aplicação; índices em `(occurr
 - Não criar índices sem justificativa de consulta/escrita.
 - Documentar dependências de `auth.users` e schema privado.
 - Gerar tipos após migrations validadas.
+
+## 8. Pendências não cobertas neste contrato
+
+- `core.platform_owners` e representação física de platform/ROOT.
+- `context.execution_contexts`, `active_contexts`, `context_switch_events`, `context_policies`.
+- `dispatcher.routes`, `actions`, `resources`, `policies`, `permission_cache`, `execution_logs`.
+- `audit.event_types`, `security_events`, `access_logs`, `retention_policies`.
+- Modelo completo de CMS, commerce, sales, payments, integrations e analytics.
+
+Estas pendências exigem decisão e desenho próprios; não devem ser criadas como tabelas vazias sem contrato e testes.

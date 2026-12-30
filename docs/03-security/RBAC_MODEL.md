@@ -5,7 +5,7 @@
 - **Autenticação:** quem é o usuário (Supabase Auth).
 - **Autorização:** o que o usuário pode fazer (papéis/permissões/regras/escopo).
 - **Contexto:** onde a operação ocorre (tenant/organização/unidade).
-- **Permissão:** ação granular sobre um recurso (`resource:action`).
+- **Permissão:** ação granular sobre um recurso (`domain.resource.action`).
 - **Role:** conjunto de permissões/atribuições.
 - **Rule:** regra de decisão/restrição, quando necessária.
 - **Assignment:** concessão/revogação de role ou exceção, com escopo e validade.
@@ -23,7 +23,7 @@
 
 ## 3. Código de permissão
 
-Formato sugerido: `recurso:acao`, por exemplo:
+Formato: `domain.resource.action`, por exemplo:
 
 - `core.tenants.read`
 - `people.people.read`
@@ -36,15 +36,15 @@ Evitar permissões muito granulares demais ou muito genéricas. Agrupar por dom�
 
 ## 4. Escopos
 
-- `global`: toda a organização/tenant, sem vínculo organizacional.
+- `platform`: administração explícita da plataforma, fora da hierarquia de tenants.
 - `tenant`: todo o tenant.
-- `organization`: uma organização.
-- `unit`: uma unidade.
+- `organization`: uma organização dentro do tenant.
+- `unit`: uma unidade dentro da organização e tenant.
 
 Regras:
 
 - Atribuição sem escopo válido não é concedida.
-- `global` não herda escopos de organização/unidade.
+- `platform` não carrega tenant/organization/unit como escopo operacional comum.
 - Escopo mais restrito deve ser explícito; não inferir permissão por proximidade.
 - Contexto deve estar ativo e dentro do vínculo do usuário.
 
@@ -56,11 +56,13 @@ Fluxo conceitual:
 2. Resolver `app_user` e `person`.
 3. Validar o contexto selecionado: existência, status, vigência e vínculo do usuário.
 4. Coletar roles ativas no contexto.
-5. Coletar permissões das roles e regras aplicáveis.
-6. Aplicar exceções/overrides e regras por prioridade/efeito.
+5. Coletar permissões das roles e assignments válidas.
+6. Aplicar concessões no escopo/contexto autorizado; rules/overrides ficam fora da v1 até decisão.
 7. Definir permissões efetivas para a operação.
 8. Validar a operação específica (recurso, ação, registro, escopo).
 9. Registrar auditoria quando sensível.
+
+> Regra da v1: sem `iam.rules`, `iam.role_rules` ou `user_permission_overrides` até decisão explícita. Se mantidos, definir precedência allow/deny, validade, delegação, auditoria e testes; não presumir deny vence allow.
 
 Regras de resolução:
 
@@ -78,7 +80,8 @@ Regras de resolução:
 - `marketing`: conteúdo/SEO/campanhas, conforme escopo.
 - `commercial`: catálogo/leads/ pedidos, conforme escopo.
 - `support`: consulta/atendimento de pessoas/ pedidos, sem exclusão.
-- `anon`: apenas leitura pública de conteúdo publicado.
+
+> `anon`, `authenticated` e `service_role` são identidades técnicas do Supabase/PostgreSQL, não roles IAM. ROOT é representado por `core.platform_owners`, não por role.
 
 Papéis devem ser ajustados após uso real. Não criar papel genérico `admin` que tudo faça sem revisão.
 
@@ -104,7 +107,7 @@ Papéis devem ser ajustados após uso real. Não criar papel genérico `admin` q
 - Usuário sem role não acessa.
 - Role sem permissão não executa.
 - Atribuição escopada não vaza para outro escopo.
-- Override deny vence allow.
+> Rules/overrides: fora da v1. Se mantidos, definir precedência; não presumir deny vence allow.
 - Contexto expirado/revogado nega.
 - Múltiplas roles combinam corretamente, sem duplicação indevida.
 - Tentativa de alterar atribuição sem permissão de IAM falha.

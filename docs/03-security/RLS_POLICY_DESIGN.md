@@ -39,6 +39,8 @@ to anon, authenticated
 using (status = 'published' and published_at is not null);
 ```
 
+> Este exemplo é pseudocódigo/ilustrativo, não SQL executável. A contratação de helpers, owners, `search_path`, grants e policies depende de schema e decisões aprovadas.
+
 ## 4. Por tabela/grupo
 
 - **core/people/iam/dispatcher:** acesso autenticado por permissão/escopo; `anon` negado. Admin/super_admin conforme matriz. Vínculos/contexto validados.
